@@ -73,7 +73,8 @@ details{margin-top:6px}summary{cursor:pointer;color:var(--teal);font-size:14px;p
 .tb{position:relative;margin:14px 0 8px}.hr{position:absolute;left:0;right:0;border-top:1px solid var(--line)}.hr span{position:absolute;left:0;top:-9px;font-size:11px;color:var(--mute);background:#fff;padding-right:5px}
 .blk{position:absolute;border-radius:11px;padding:2px 9px;overflow:hidden;font-size:14px;line-height:1.3;border:1px solid #fff}.blk b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.blk small{display:block;white-space:nowrap;overflow:hidden;font-size:11px;color:#4c4a45}.blk.cur{box-shadow:inset 0 0 0 2px var(--teal)}
 .nowline{position:absolute;left:36px;right:0;border-top:2px solid #e0533d;z-index:2;pointer-events:none}.nowline::before{content:'';position:absolute;left:-5px;top:-5px;width:8px;height:8px;border-radius:50%;background:#e0533d}
-.tray{position:sticky;top:0;z-index:3;background:#fff;padding:7px 0;border-bottom:1px solid var(--line);max-height:132px;overflow-y:auto}.tray .chips{margin-top:5px}
+.tray{position:sticky;top:0;z-index:3;background:#fff;padding:6px 0;border-bottom:2px solid var(--line);max-height:220px;overflow-y:auto}.dump .line{display:flex;gap:7px;margin-top:8px}.dump input{flex:1;min-width:0;margin:0}.dump button.x{margin-right:14px}
+.trow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--line)}.trow .ck{flex:none;width:32px;height:32px;padding:0;border-radius:50%;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}.trow .ck img{max-width:100%;max-height:100%}.trow .txt{flex:1;min-width:0;text-align:left;padding:9px 4px;word-break:keep-all}.trow .chip{border:0;background:none;border-radius:9px}.trow small{margin-left:8px;color:var(--mute)}.trow .sel small{color:var(--cream)}.trow.fin .txt{text-decoration:line-through;color:var(--mute)}.trow .x{flex:none}
 .todo{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}.lift{box-shadow:0 8px 20px #0006;transform:scale(1.05);z-index:4}.chip{background:var(--cream);color:var(--teal);border:2px dashed var(--camel);border-radius:20px;padding:7px 12px;font-size:14px}
 .chip.sel,.blk.sel{background:var(--teal)!important;color:var(--cream);border-style:solid}.blk.sel small{color:var(--cream)}.blk.todo{border:2px solid var(--teal)}.blk.done{opacity:.45}
 .ghosting{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-120%);background:var(--teal);color:var(--cream);border-radius:20px;padding:8px 14px;font-size:14px;box-shadow:0 6px 16px #0004;white-space:nowrap}
@@ -134,9 +135,20 @@ function planOn(d){
 }
 let picked=null,drag=null,wkPos={};
 const unplaced=d=>itemsOn(d).filter(x=>x.type==='once'&&!(x.start&&x.date===d)&&!doneOn(x,d));
+/* 할 일 목록(브레인덤프): 위에 쭉 적고, 길게 눌러 아래 계획표로 끌어 넣는다 */
+function todoRow(x,d,week){
+  const on=doneOn(x,d),placed=x.start&&x.date===d,drag=!on||placed;
+  return `<div class="trow ${on?'fin':''}"><button class="ck" data-a="dcheck" data-id="${x.id}" data-date="${d}" aria-label="${esc(x.title)} 다 했어요" ${d>now()?'disabled':''}>${on?stick(hash(d+x.id),popped===x.id?'pop':''):''}</button><div class="txt ${drag?'chip todo':''} ${picked===x.id?'sel':''}" ${drag?`role="button" tabindex="0" data-drag="${x.id}" data-title="${esc(x.title)}"`:''}>${week?W[dt(d).getDay()]+' · ':''}${esc(x.title)}${placed?`<small>${x.start}</small>`:''}</div><button class="x" data-a="deli" data-id="${x.id}" aria-label="${esc(x.title)} 지우기">✕</button></div>`;
+}
 function tray(){
-  const week=S.view==='week',l=week?weekOf(day).flatMap(d=>unplaced(d).filter(x=>x.date===d)):unplaced(day),p=kid().items.find(x=>x.id===picked),placed=p&&p.start&&(week?p.type==='once':p.date===day);
-  return `<div class="tray"><p class="sub">${p?'넣고 싶은 시간을 누르세요':l.length?(week?'할 일을 길게 눌러 원하는 요일, 시간으로 끌어 놓으세요':'할 일을 길게 눌러 빈 시간으로 끌어 놓으세요'):'아래 "할 일"에 적으면 여기에서 시간에 넣을 수 있어요'}</p><div class="chips">${l.map(x=>`<div class="chip todo ${picked===x.id?'sel':''}" role="button" tabindex="0" data-drag="${x.id}" data-title="${esc(x.title)}">${week?W[dt(x.date).getDay()]+' · ':''}${esc(x.title)}</div>`).join('')}${placed?'<button class="x" data-a="untime">시간에서 빼기</button>':''}</div></div>`;
+  const week=S.view==='week',rows=(week?weekOf(day):[day]).flatMap(d=>itemsOn(d).filter(x=>x.type==='once'&&(!week||x.date===d)).map(x=>({x,d})));
+  rows.sort((a,b)=>!!(a.x.start&&a.x.date===a.d)-!!(b.x.start&&b.x.date===b.d));
+  const p=kid().items.find(x=>x.id===picked),placed=p&&p.start&&(week?p.type==='once':p.date===day);
+  return `<div class="tray">${rows.map(r=>todoRow(r.x,r.d,week)).join('')}<p class="sub">${p?'넣고 싶은 시간을 누르세요':rows.length?'길게 눌러 아래 시간으로 끌어 놓으세요':'생각나는 할 일을 위에 하나씩 적어 보세요'}${placed?' <button class="x" data-a="untime">시간에서 빼기</button>':''}</p></div>`;
+}
+function dump(){
+  const t=S.view==='week'?'이번 주':day===now()?'오늘':'이날';
+  return `<h2>${t} 할 일</h2><form id="fq" class="dump"><div class="line"><input name="title" required maxlength="30" enterkeyhint="done" placeholder="예: 준비물 챙기기"><button value="once">넣기</button></div><button class="x" value="habit">적은 것을 매일 반복으로</button><button class="x" type="button" data-a="hw">올핏 재원생: 수학숙제 넣기</button></form>`;
 }
 const SLOT='.tb,.colbody';
 const minuteAt=(y,tb)=>Math.max(0,Math.min(1410,Math.floor((+tb.dataset.from+(y-tb.getBoundingClientRect().top)/+tb.dataset.h*60)/30)*30));
@@ -165,7 +177,7 @@ document.addEventListener('pointermove',e=>{
   if(!drag.ready){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10){clearTimeout(drag.hold);drag=null}return}
   if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;drag.moved=true;drag.ghost=document.createElement('div');drag.ghost.className='ghosting';document.body.appendChild(drag.ghost);
     const wk=document.querySelector('.wkscroll');if(wk)wk.style.scrollSnapType='none';
-    drag.timer=setInterval(()=>{if(drag.cy<110&&drag.cy<drag.y-30)scrollBy(0,-7);else if(drag.cy>innerHeight-110&&drag.cy>drag.y+30)scrollBy(0,7);
+    drag.timer=setInterval(()=>{if(drag.cy<(document.querySelector('.tray')?.getBoundingClientRect().bottom>0?document.querySelector('.tray').getBoundingClientRect().bottom+45:110)&&drag.cy>(document.querySelector('.tray')?.getBoundingClientRect().bottom||0)&&drag.cy<drag.y-30)scrollBy(0,-7);else if(drag.cy>innerHeight-110&&drag.cy>drag.y+30)scrollBy(0,7);
       if(wk){const r=wk.getBoundingClientRect();if(drag.cy>r.top&&drag.cx>r.right-34)wk.scrollLeft+=6;else if(drag.cy>r.top&&drag.cx<r.left+30)wk.scrollLeft-=6}},30)}
   drag.cx=e.clientX;drag.cy=e.clientY;drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
   const tb=document.elementFromPoint(e.clientX,e.clientY)?.closest(SLOT);
@@ -214,7 +226,7 @@ function blocksHtml(list,cur,d,from,to,H,day_,left){
 }
 function weekBlocks(){
   const dates=weekOf(day),lists=dates.map(planOn),H=44,[from,to]=hourRange(lists.flat()),h=(to-from)/60*H;
-  return tray()+`<p class="sub" style="margin-top:8px">옆으로 밀어서 보세요. 날짜를 누르면 그날로 가요.</p><div class="row" style="margin-top:6px"><button class="ghost" data-a="pweek">지난주</button><button class="ghost" data-a="nweek">다음 주</button></div>
+  return `<p class="sub" style="margin-top:8px">옆으로 밀어서 보세요. 날짜를 누르면 그날로 가요.</p><div class="row" style="margin-top:6px"><button class="ghost" data-a="pweek">지난주</button><button class="ghost" data-a="nweek">다음 주</button></div>
   <div class="wk"><div class="axis" style="height:${h}px">${Array.from({length:(to-from)/60+1},(_,i)=>`<span style="top:${i*H}px">${from/60+i}시</span>`).join('')}</div><div class="wkscroll" data-week="${dates[0]}">${dates.map((d,i)=>`<div class="col ${d===day?'sel':''}"><button class="${d===day?'now':''}" data-a="goday" data-id="${d}">${W[dt(d).getDay()]} ${+d.slice(5,7)}/${+d.slice(8)}${kid().special?.[d]?' 특별':''}</button><div class="colbody" data-date="${d}" data-from="${from}" data-h="${H}" style="height:${h}px">${Array.from({length:(to-from)/60},(_,j)=>`<div class="hr" style="top:${j*H}px"></div>`).join('')}${blocksHtml(lists[i],null,d,from,to,H,true,0)}</div></div>`).join('')}</div></div>`;
 }
 function timeBlocks(list,cur){
@@ -228,7 +240,7 @@ function planCard(){
   const list=planOn(day),sp=kid().special?.[day],today=day===now(),label=today?'오늘':md(day).split(' (')[0];
   const starter=!sp&&!(kid().plan||[]).length?'<p class="sub" style="margin-top:6px">잠, 식사 같은 평소 시간을 한 번에 넣으려면</p><button class="wide ghost" data-a="sample">예시 계획표 넣기</button>':'';
   const n=new Date().getHours()*60+new Date().getMinutes(),cur=today?[...list].reverse().find(b=>b.id&&inBlock(b,n))||list.find(b=>inBlock(b,n)):null;
-  return `<div class="card"><h2>생활계획표${sp?'<span class="badge">특별한 날</span>':''}</h2>${cur?`<p class="sub">지금은 <b>${esc(cur.t)}</b> 시간</p>`:''}<div class="seg">${[['block','하루'],['week','주간'],['pie','원형']].map(([v,n])=>`<button class="${(S.view||'block')===v?'sel':''}" data-a="view" data-id="${v}">${n}</button>`).join('')}</div>${S.view==='pie'?pie(list):S.view==='week'?weekBlocks():tray()+timeBlocks(list,cur)}${starter}
+  return `<div class="card">${dump()}${tray()}<h2 style="margin-top:14px">생활계획표${sp?'<span class="badge">특별한 날</span>':''}</h2>${cur?`<p class="sub">지금은 <b>${esc(cur.t)}</b> 시간</p>`:''}<div class="seg">${[['block','하루'],['week','주간'],['pie','원형']].map(([v,n])=>`<button class="${(S.view||'block')===v?'sel':''}" data-a="view" data-id="${v}">${n}</button>`).join('')}</div>${S.view==='pie'?pie(list):S.view==='week'?weekBlocks():timeBlocks(list,cur)}${starter}
   <div class="row" style="margin-top:8px"><button class="ghost" data-a="editplan">평소 계획표 고치기</button><button data-a="special">${label}만 바꾸기</button></div>${sp?`<button class="x" data-a="unspecial">특별한 날 취소 (평소 계획표로)</button>`:''}</div>`;
 }
 function planSheet(){
@@ -322,7 +334,6 @@ today(){
   +`<div class="row" style="margin-top:9px"><button class="white" data-a="prev">어제</button><button class="white" data-a="now">오늘</button><button class="white" data-a="next">내일</button></div>`
   +planCard()
   +group('일정',x=>x.type==='academy')
-  +`<div class="card"><h2>${day===now()?'오늘':'이날'}의 할 일</h2>${list.filter(x=>x.type==='once').map(itemRow).join('')}<form id="fq" style="margin-top:8px"><input name="title" required maxlength="30" placeholder="예: 준비물 챙기기"><div class="row" style="margin-top:7px"><button value="once">${day===now()?'오늘':'이날'}만 넣기</button><button class="ghost" value="habit">매일 반복으로</button></div></form><button class="x" data-a="hw">올핏 재원생: 수학숙제 넣기</button></div>`
   +`<div class="card"><h2>루틴 트래커</h2>${tracker(weekOf(day))}</div>`
   +(goals.length?`<div class="card"><h2>문제집·책 목표</h2>${goals.map(g=>`<div class="goal">${goalBar(g)}${goalToday(g)}</div>`).join('')}</div>`:'')
   +`<div class="card"><h2>오늘 마무리</h2><div class="row">${['좋았어','보통','힘들었어'].map((t,i)=>`<button class="${m.mood===i?'':'ghost'}" data-a="mood" data-id="${i}">${t}</button>`).join('')}</div><h2 style="margin-top:12px">세줄일기</h2>${[['reflect','오늘의 반성','예: 영상을 약속보다 오래 봤어'],['praise','오늘의 칭찬','예: 혼자서 끝까지 풀었어'],['tomorrow','내일은 이렇게','예: 숙제 먼저 하고 놀 거야']].map(([f,t,p])=>`<label>${t}</label><input data-m="${f}" value="${esc(m[f])}" maxlength="80" placeholder="${p}">`).join('')}</div>`;
@@ -473,6 +484,7 @@ document.addEventListener('click',e=>{
   if(a==='now')day=now();
   if(a==='check'){const key=day+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=id}refreshFull(day)}
   if(a==='log'){const g=k.goals.find(g=>g.id===id),end=Math.floor(+document.getElementById('n-'+id).value),p=g.from+sum(g);if(!(end>=p&&end<=g.to))return alert(`${p}에서 ${g.to} 사이 숫자를 넣어 주세요.`);g.log[day]=end-p+1;popped=id;refreshFull(day)}
+  if(a==='dcheck'){const d=b.dataset.date,key=d+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=id}refreshFull(d)}
   if(a==='tcheck'){const d=b.dataset.date,key=d+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=d+id}refreshFull(d);save();const x=b.closest('.trk').scrollLeft,y=scrollY;render();const t2=document.querySelector('.trk');if(t2)t2.scrollLeft=x;scrollTo(0,y);return}
   if(a==='skip'){k.goals.find(g=>g.id===id).skips.push(day);refreshFull(day)}
   if(a==='unskip'){const g=k.goals.find(g=>g.id===id);g.skips=g.skips.filter(x=>x!==day);refreshFull(day)}
@@ -544,6 +556,7 @@ document.addEventListener('submit',e=>{
   }else if(f.id==='fq'){
     if(e.submitter&&e.submitter.value==='habit')k.items.push({id:uid(),type:'habit',title:v.title,start:'',days:[0,1,2,3,4,5,6],since:day<now()?day:now()});
     else k.items.push({id:uid(),type:'once',title:v.title,date:day,start:''});
+    setTimeout(()=>document.querySelector('#fq input')?.focus({preventScroll:true}));
     refreshFull(day)}
   else{
     const days=[...f.querySelectorAll('.multi button:not(.ghost)')].map(b=>+b.dataset.d);
