@@ -57,6 +57,14 @@ h2{font-size:17px;color:var(--teal);margin-bottom:6px}
 nav{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);display:flex;justify-content:center;gap:4px;padding:7px 8px calc(7px + env(safe-area-inset-bottom))}
 nav button{flex:1;max-width:120px;background:none;color:var(--mute);font-size:14px}
 nav button.sel{background:var(--teal);color:var(--cream)}
+details{margin-top:6px}summary{cursor:pointer;color:var(--teal);font-size:14px;padding:4px 0}
+.plan{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:5px 2px;font-size:14px}
+.trk{overflow-x:auto;margin:6px -4px 0}.trk table{border-collapse:collapse;width:100%}
+.trk th,.trk td{min-width:31px}.trk th{font-size:11px;color:var(--mute);font-weight:500;padding:2px 0;text-align:center}.trk th.now{color:var(--teal);font-weight:700}
+.trk td{border-top:1px solid var(--line);text-align:center;padding:4px 1px}.trk td.now,.trk th.now{background:#fbf3e6}
+.trk .nm{text-align:left;font-size:13px;line-height:1.25;min-width:96px;max-width:110px;padding:4px 4px;position:sticky;left:0;background:#fff;word-break:keep-all}.trk .nm small{display:block;color:var(--mute);font-size:11px}
+.trk button{width:31px;height:31px;padding:0;border-radius:50%;background:#fff;border:2px solid #d9cdbb;overflow:hidden}.trk button.on{border:0;background:#f4e4cd}.trk button img{width:100%;height:100%;object-fit:contain}.trk button:disabled{border-style:dashed;opacity:.45;cursor:default}
+.trk .off{color:#d5cbbb;font-size:11px}
 .sheet{position:fixed;inset:0;background:#0007;display:flex;align-items:flex-end;justify-content:center;z-index:5}
 .sheet>div{background:#fff;width:100%;max-width:520px;max-height:90vh;overflow:auto;border-radius:24px 24px 0 0;padding:18px 16px 26px}
 </style>
@@ -83,11 +91,13 @@ let S;try{S=JSON.parse(localStorage.getItem(KEY))}catch(e){}
 let first=!S;
 if(!S){const k=newKid('우리 아이');S={kids:[k],cur:k.id}}
 let tab='today',day=now(),month=now().slice(0,7),popped='',sheet=null,installEvt=null;
+/* 예전 방식(월 분량) 목표를 쪽수·기간 방식으로 옮김 */
+S.kids.forEach(k=>k.goals.forEach(g=>{if(g.month){Object.assign(g,{from:1,to:g.total,start:g.month+'-01',end:g.month+'-'+pad(monthDays(g.month)),skips:[]});delete g.month;delete g.total}}));
+let editId=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장 공간이 없어요.')}};
 const kid=()=>S.kids.find(k=>k.id===S.cur)||S.kids[0];
+function monthDays(m){return new Date(+m.slice(0,4),+m.slice(5),0).getDate()}
 
-const monthDays=m=>new Date(+m.slice(0,4),+m.slice(5),0).getDate();
-const prevMonth=m=>{const d=dt(m);d.setMonth(d.getMonth()-1);return iso(d).slice(0,7)};
 const doneOn=(x,d)=>!!kid().checks[d+'|'+x.id];
 const doneAny=x=>Object.keys(kid().checks).find(k=>k.endsWith('|'+x.id));
 /* 그날 보여 줄 항목. 못 끝낸 지난 할 일은 오늘로 넘어온다 */
@@ -98,23 +108,59 @@ function itemsOn(d){
     return x.date===d||(d===now()&&x.date<d);
   }).sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
 }
-const goalsOf=m=>kid().goals.filter(g=>g.month===m);
-const dayGoals=d=>goalsOf(d.slice(0,7)).filter(g=>g.days.includes(dt(d).getDay())||g.log[d]);
+const goalsOf=m=>kid().goals.filter(g=>g.start.slice(0,7)<=m&&g.end.slice(0,7)>=m);
+const total=g=>g.to-g.from+1;
+const doneBefore=(g,d)=>Object.entries(g.log).reduce((a,[k,v])=>k<d?a+v:a,0);
+const isStudy=(g,d)=>d>=g.start&&d<=g.end&&g.days.includes(dt(d).getDay())&&!g.skips.includes(d);
+const nextDay=(d,n=1)=>{const x=dt(d);x.setDate(x.getDate()+n);return iso(x)};
+/* 남은 분량을 남은 공부 날에 고르게 나눈다. 밀린 날이 있으면 저절로 다시 나뉜다 */
+function plan(g){
+  const days=[];let d=g.start>now()?g.start:now();if(g.log[d])d=nextDay(d);
+  for(let i=0;d<=g.end&&i<800;i++,d=nextDay(d))if(isStudy(g,d))days.push(d);
+  const left=Math.max(0,total(g)-sum(g)),n=Math.min(days.length,left),out={};let p=g.from+sum(g);
+  for(let i=0;i<n;i++){const c=Math.floor(left/n)+(i<left%n?1:0);out[days[i]]=[p,p+c-1];p+=c}
+  return out;
+}
+const range=(a,b,u)=>`${a===b?a:a+'~'+b}${u}`;
+const dayGoals=d=>kid().goals.filter(g=>g.log[d]||(isStudy(g,d)&&(d<now()?doneBefore(g,d)<total(g):!!plan(g)[d])));
 function stat(d){const l=itemsOn(d),g=dayGoals(d);return{n:l.length+g.length,k:l.filter(x=>doneOn(x,d)).length+g.filter(x=>x.log[d]).length}}
 const earned=()=>kid().mode==='day'?Object.keys(kid().full).length:Object.keys(kid().checks).length+kid().goals.reduce((a,g)=>a+Object.keys(g.log).length,0);
 const have=()=>Math.max(0,earned()-kid().board.used);
 function refreshFull(d){const s=stat(d);if(s.n&&s.k===s.n)kid().full[d]=1;else delete kid().full[d]}
 const sum=g=>Object.values(g.log).reduce((a,b)=>a+b,0);
-function suggest(g,d){
-  let left=0;for(let i=+d.slice(8);i<=monthDays(g.month);i++)if(g.days.includes(new Date(+g.month.slice(0,4),+g.month.slice(5)-1,i).getDay()))left++;
-  return Math.max(0,Math.ceil((g.total-sum(g)+(g.log[d]||0))/Math.max(1,left)));
-}
 function goalBar(g){
-  const v=sum(g),p=Math.min(100,Math.round(v/g.total*100)),m=now().slice(0,7);
-  const pace=g.month===m?Math.round(new Date().getDate()/monthDays(m)*100):null;
-  const msg=v>=g.total?'목표를 다 이뤘어요!':g.month<m?`${g.total-v}${g.unit} 남기고 끝났어요`:`${g.total-v}${g.unit} 남았어요`;
-  return `<div class="row"><b>${esc(g.title)}</b><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i>${pace?`<u style="left:calc(${pace}% - 2px)"></u>`:''}</div><p class="sub">${v} / ${g.total}${g.unit} · ${msg}</p>`;
+  const v=sum(g),t=total(g),p=Math.min(100,Math.round(v/t*100));
+  let all=0,past=0;
+  for(let d=g.start,i=0;d<=g.end&&i<800;i++,d=nextDay(d))if(isStudy(g,d)){all++;if(d<=now())past++}
+  const pace=now()>=g.start&&now()<=g.end&&all?Math.round(past/all*100):0;
+  const msg=v>=t?'목표를 다 이뤘어요!':g.end<now()?`${t-v}${g.unit} 남았는데 기간이 끝났어요. 수정에서 종료일을 늘려 주세요`:!Object.keys(plan(g)).length&&!g.log[now()]?'남은 공부 날이 없어요. 수정해 주세요':`${t-v}${g.unit} 남았어요`;
+  return `<div class="row"><b>${esc(g.title)}</b><span>${p}%</span></div><div class="bar"><i style="width:${p}%"></i>${pace?`<u style="left:calc(${pace}% - 2px)"></u>`:''}</div><p class="sub">${range(g.from,g.to,g.unit)} · ${md(g.start)} ~ ${md(g.end)}<br>${v} / ${t}${g.unit} · ${msg}</p>`;
 }
+function goalToday(g){
+  const v=g.log[day];
+  if(v){const a=g.from+doneBefore(g,day);return `<button class="item on" data-a="unlog" data-id="${g.id}"><span class="slot">${stick(hash(day+g.id),popped===g.id?'pop':'')}</span><span class="t">${range(a,a+v-1,g.unit)} 했어요<small>누르면 취소</small></span></button>`}
+  if(g.skips.includes(day))return `<p class="sub">쉬는 날이에요.${day>=now()?` <button class="x" data-a="unskip" data-id="${g.id}">다시 하기</button>`:''}</p>`;
+  const r=plan(g)[day];
+  if(!r)return '';
+  if(day>now())return `<p class="sub">이날 분량: <b>${range(r[0],r[1],g.unit)}</b></p>`;
+  return `<p style="margin-top:6px">오늘 분량 <b>${range(r[0],r[1],g.unit)}</b></p><div class="row" style="margin-top:6px"><span class="fix sub">어디까지?</span><input class="fix" style="width:84px" type="number" inputmode="numeric" value="${r[1]}" id="n-${g.id}" aria-label="어디까지 했는지"><button data-a="log" data-id="${g.id}">했어요</button></div><button class="x" data-a="skip" data-id="${g.id}">오늘은 쉬기 (남은 날에 다시 나누기)</button>`;
+}
+function goalCard(g){
+  const p=plan(g),keys=Object.keys(p);
+  return `<div class="goal">${goalBar(g)}<details><summary>날짜별 분량 보기 (${keys.length}일)</summary>${keys.map(d=>`<div class="plan"><span>${md(d)}</span><b>${range(p[d][0],p[d][1],g.unit)}</b></div>`).join('')}${g.skips.length?`<p class="sub">건너뛰는 날: ${[...g.skips].sort().map(md).join(', ')}</p>`:''}</details><button class="x" data-a="editg" data-id="${g.id}">수정·쉬는 날</button><button class="x" data-a="delg" data-id="${g.id}">삭제</button></div>`;
+}
+/* 루틴 트래커: 가로는 날짜, 세로는 반복하는 것 */
+const routines=()=>kid().items.filter(x=>x.type==='habit'||x.type==='dont').sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
+function tracker(dates,pct){
+  const rows=routines();if(!rows.length)return '<p class="sub">반복해서 할 일을 넣으면 여기에 칸이 생겨요.</p>';
+  return `<div class="trk"><table><tr><th class="nm"></th>${dates.map(d=>`<th class="${d===day?'now':''}">${W[dt(d).getDay()]}<br>${+d.slice(8)}</th>`).join('')}</tr>${rows.map(x=>{
+    let all=0,ok=0;
+    const cells=dates.map(d=>{const has=x.days.includes(dt(d).getDay())&&d>=x.since,on=doneOn(x,d);if(has&&d<=now()){all++;if(on)ok++}
+      return `<td class="${d===day?'now':''}">${has?`<button class="${on?'on':''}" data-a="tcheck" data-id="${x.id}" data-date="${d}" aria-label="${esc(x.title)} ${md(d)}" ${d>now()?'disabled':''}>${on?stick(hash(d+x.id),popped===d+x.id?'pop':''):''}</button>`:'<span class="off">-</span>'}</td>`}).join('');
+    const sub=[x.type==='dont'?'안 하기':x.start,pct&&all?Math.round(ok/all*100)+'%':''].filter(Boolean).join(' · ');
+    return `<tr><td class="nm">${esc(x.title)}${sub?`<small>${sub}</small>`:''}</td>${cells}</tr>`}).join('')}</table></div>`;
+}
+const weekOf=d=>{const mon=nextDay(d,-((dt(d).getDay()+6)%7));return Array.from({length:7},(_,i)=>nextDay(mon,i))};
 const dayBtns=sel=>ORDER.map(i=>`<button type="button" class="${sel.includes(i)?'':'ghost'}" data-d="${i}">${W[i]}</button>`).join('');
 const dayText=x=>x.type==='once'?md(x.date):x.days.length===7?'매일':ORDER.filter(i=>x.days.includes(i)).map(i=>W[i]).join('');
 const head=(t,p,img,say,r)=>`<header><div class="row"><div><h1>${t}</h1><p>${p}</p>${say?`<div class="say">${say}</div>`:''}</div><div class="fix">${olpi(img)}</div></div>${r===undefined?'':`<div class="bar"><i style="width:${r}%"></i></div>`}</header>`;
@@ -130,32 +176,29 @@ function itemRow(x){
 
 const views={
 today(){
-  const k=kid(),list=itemsOn(day),goals=goalsOf(day.slice(0,7)),s=stat(day),r=s.n?s.k/s.n:0;
+  const k=kid(),list=itemsOn(day),goals=k.goals.filter(g=>g.log[day]||(day>=g.start&&day<=g.end&&sum(g)<total(g))),s=stat(day),r=s.n?s.k/s.n:0;
   const [img,say]=!s.n?[1,'오늘 뭐 할지 같이 정해 볼까?']:r===1?[7,'오늘 할 거 다 했어! 최고야!']:r>=.5?[9,`반 넘게 했어! ${s.n-s.k}개 남았어.`]:s.k?[2,'좋아, 하나씩 해 보자!']:[1,'오늘도 같이 해 볼까?'];
   const group=(title,f)=>{const l=list.filter(f);return l.length?`<div class="card"><h2>${title}</h2>${l.map(itemRow).join('')}</div>`:''};
   const m=k.memo[day]||{};
   return head(`${esc(k.name)}의 하루`,`${md(day)}${day===now()?' · 오늘':''} · ${s.k}/${s.n} · 스티커 ${have()}/${k.board.size}`,img,say,r*100)
   +`<div class="row" style="margin-top:9px"><button class="white" data-a="prev">어제</button><button class="white" data-a="now">오늘</button><button class="white" data-a="next">내일</button></div>`
   +group('일정',x=>x.type==='academy'||(x.type==='once'&&x.start))
-  +`<div class="card"><h2>할 일</h2>${list.filter(x=>x.type==='once'&&!x.start).map(itemRow).join('')}<form id="fq" class="row" style="margin-top:8px"><input name="title" required maxlength="30" placeholder="예: 준비물 챙기기"><button class="fix">넣기</button></form></div>`
-  +group('생활습관',x=>x.type==='habit')+group('하지 않기',x=>x.type==='dont')
-  +(goals.length?`<div class="card"><h2>이번 달 목표</h2>${goals.map(g=>{const v=g.log[day],n=suggest(g,day);return `<div class="goal">${goalBar(g)}${day>now()?'':v?`<button class="item on" data-a="unlog" data-id="${g.id}"><span class="slot">${stick(hash(day+g.id),popped===g.id?'pop':'')}</span><span class="t">${v}${g.unit} 했어요<small>누르면 취소</small></span></button>`
-    :n?`<div class="row" style="margin-top:6px"><input class="fix" style="width:88px" type="number" inputmode="numeric" min="1" max="999" value="${n}" id="n-${g.id}" aria-label="한 양"><span class="fix">${g.unit}</span><button data-a="log" data-id="${g.id}">했어요</button></div>`:''}</div>`}).join('')}</div>`:'')
+  +`<div class="card"><h2>${day===now()?'오늘':'이날'}의 할 일</h2>${list.filter(x=>x.type==='once'&&!x.start).map(itemRow).join('')}<form id="fq" style="margin-top:8px"><input name="title" required maxlength="30" placeholder="예: 준비물 챙기기"><div class="row" style="margin-top:7px"><button value="once">${day===now()?'오늘':'이날'}만 넣기</button><button class="ghost" value="habit">매일 반복으로</button></div></form></div>`
+  +`<div class="card"><h2>루틴 트래커</h2>${tracker(weekOf(day))}</div>`
+  +(goals.length?`<div class="card"><h2>문제집·책 목표</h2>${goals.map(g=>`<div class="goal">${goalBar(g)}${goalToday(g)}</div>`).join('')}</div>`:'')
   +`<div class="card"><h2>오늘 마무리</h2><div class="row">${['좋았어','보통','힘들었어'].map((t,i)=>`<button class="${m.mood===i?'':'ghost'}" data-a="mood" data-id="${i}">${t}</button>`).join('')}</div><label>오늘 나를 칭찬해요</label><input data-m="praise" value="${esc(m.praise)}" maxlength="60" placeholder="예: 혼자서 끝까지 풀었어"></div>`;
 },
 cal(){
-  const f=dt(month+'-01'),len=monthDays(month),k=kid(),m=+month.slice(5),last=month===now().slice(0,7)?new Date().getDate():month<now().slice(0,7)?len:0;
+  const f=dt(month+'-01'),len=monthDays(month),k=kid(),m=+month.slice(5);
   let cells=W.map(x=>`<b>${x}</b>`).join('')+'<span></span>'.repeat(f.getDay());
   for(let i=1;i<=len;i++){const d=month+'-'+pad(i),full=k.full[d],s=stat(d),once=k.items.filter(x=>x.type==='once'&&x.date===d).length;
     cells+=`<button class="${!full&&s.k?'part':''} ${d===now()?'now':''}" data-a="go" data-id="${d}">${i}${full?stick(i):once?`<em>일정 ${once}</em>`:''}</button>`}
-  const rates=k.items.filter(x=>x.type!=='once').map(x=>{let all=0,ok=0;for(let i=1;i<=last;i++){const d=month+'-'+pad(i);if(x.days.includes(dt(d).getDay())&&d>=x.since){all++;if(doneOn(x,d))ok++}}return{x,all,ok}}).filter(r=>r.all);
   const goals=goalsOf(month),rv=k.review[month]||{};
   return head(`${month.slice(0,4)}년 ${m}월`,`다 해낸 날 ${Object.keys(k.full).filter(d=>d.startsWith(month)).length}일`,8,'')
   +`<div class="row" style="margin-top:9px"><button class="white" data-a="pm">지난달</button><button class="white" data-a="nm">다음 달</button></div>
   <div class="card"><div class="cal">${cells}</div><p class="sub" style="margin-top:8px">다 해낸 날에는 올피 도장. 날짜를 누르면 그날로 가요.</p></div>
-  <div class="card"><h2>${m}월 목표</h2>${goals.map(g=>`<div class="goal">${goalBar(g)}<button class="x" data-a="delg" data-id="${g.id}">삭제</button></div>`).join('')||'<p class="sub">문제집이나 책 읽기 목표를 정해 보세요.</p>'}
-  ${!goals.length&&goalsOf(prevMonth(month)).length?'<button class="wide ghost" data-a="copy">지난달 목표 가져오기</button>':''}<button class="wide" data-a="addgoal">목표 넣기</button></div>
-  ${rates.length?`<div class="card"><h2>습관·일정 성취율</h2>${rates.map(r=>`<div class="goal"><div class="row"><b>${esc(r.x.title)}</b><span>${Math.round(r.ok/r.all*100)}%</span></div><div class="bar"><i style="width:${r.ok/r.all*100}%"></i></div></div>`).join('')}</div>`:''}
+  <div class="card"><h2>${m}월 루틴 트래커</h2>${tracker(Array.from({length:len},(_,i)=>month+'-'+pad(i+1)),true)}</div>
+  <div class="card"><h2>${m}월 목표</h2>${goals.map(goalCard).join('')||'<p class="sub">문제집이나 읽을 책 목표를 정해 보세요.</p>'}<button class="wide" data-a="addgoal">목표 넣기</button></div>
   <div class="card"><h2>월말 돌아보기</h2><label>이달에 가장 잘한 것</label><input data-v="good" value="${esc(rv.good)}" maxlength="60"><label>다음 달엔 이렇게</label><input data-v="next" value="${esc(rv.next)}" maxlength="60"></div>`;
 },
 board(){
@@ -186,20 +229,29 @@ function welcome(){
   <div class="card"><h2>3. 하지 않기로 할 것</h2><div class="chips">${PRESET.dont.map(c=>`<button type="button" class="ghost pick" data-t="dont" data-n="${c}">${c}</button>`).join('')}</div></div>
   <button class="wide">시작하기</button><p class="sub" style="margin-top:8px;text-align:center">학원과 문제집 목표는 시작한 뒤 "추가" 버튼으로 넣어요.</p></form>`;
 }
-const TYPES=[['academy','학원·일정'],['once','할 일'],['habit','습관'],['dont','안 하기'],['goal','월 목표']];
+const TYPES=[['academy','학원·일정'],['once','그날 할 일'],['habit','매일 루틴'],['dont','안 하기'],['goal','문제집·책 목표']];
+const skipChip=d=>`<button type="button" class="ghost" data-skip="${d}">${md(d)} 빼기 취소</button>`;
+function goalFields(){
+  const g=kid().goals.find(x=>x.id===editId)||{};
+  const st=g.start||(tab==='cal'&&month>now().slice(0,7)?month+'-01':now()),en=g.end||(st.slice(0,7)+'-'+pad(monthDays(st.slice(0,7))));
+  return `<div class="row"><div><label>시작 쪽</label><input type="number" inputmode="numeric" name="from" min="1" max="9999" required value="${g.from||''}" placeholder="6"></div><div><label>끝 쪽</label><input type="number" inputmode="numeric" name="to" min="1" max="9999" required value="${g.to||''}" placeholder="125"></div><div class="fix" style="width:86px"><label>단위</label><select name="unit">${['쪽','장','강','권','개'].map(u=>`<option ${g.unit===u?'selected':''}>${u}</option>`).join('')}</select></div></div>
+  <div class="row"><div><label>시작일</label><input type="date" name="start" required value="${st}"></div><div><label>종료일</label><input type="date" name="end" required value="${en}"></div></div>
+  <label>건너뛸 날짜 (여러 날이면 끝 날짜도)</label><div class="row"><input type="date" id="sk1" aria-label="건너뛸 첫 날"><input type="date" id="sk2" aria-label="건너뛸 끝 날"><button type="button" class="fix" data-a="addskip">빼기</button></div><div class="chips" id="skips">${[...(g.skips||[])].sort().map(skipChip).join('')}</div>`;
+}
 function sheetHtml(){
-  const t=sheet,name={academy:'학원·일정 이름',once:'할 일이나 약속',habit:'습관 이름',dont:'하지 않기로 한 것',goal:'문제집, 책 읽기 등'}[t];
+  const t=sheet,name={academy:'학원·일정 이름',once:'할 일이나 약속',habit:'매일 반복할 일',dont:'하지 않기로 한 것',goal:'문제집이나 읽을 책'}[t];
+  const eg=editId?kid().goals.find(x=>x.id===editId):null;
   const chips=t==='habit'?PRESET.habit:t==='dont'?PRESET.dont.map(x=>[x]):[];
-  return `<div class="sheet"><div><div class="row"><h2>무엇을 넣을까요?</h2><button class="x" data-a="close">닫기</button></div>
-  <div class="chips">${TYPES.map(([v,n])=>`<button class="${t===v?'':'ghost'}" data-a="type" data-id="${v}">${n}</button>`).join('')}</div>
+  return `<div class="sheet"><div><div class="row"><h2>${eg?'목표 수정':'무엇을 넣을까요?'}</h2><button class="x" data-a="close">닫기</button></div>
+  ${eg?'':`<div class="chips">${TYPES.map(([v,n])=>`<button class="${t===v?'':'ghost'}" data-a="type" data-id="${v}">${n}</button>`).join('')}</div>`}
   <form id="fa">${chips.length?`<div class="chips">${chips.map(c=>`<button type="button" class="ghost" data-chip="${c[0]}" data-time="${c[1]||''}">${c[0]}</button>`).join('')}</div>`:''}
-  <label>${name}</label><input name="title" required maxlength="30" placeholder="${{academy:'예: 피아노 학원',once:'예: 치과 가기',habit:'예: 줄넘기 100개',dont:'예: 손톱 물어뜯지 않기',goal:'예: 수학 문제집 5-2'}[t]}">
+  <label>${name}</label><input name="title" required maxlength="30" value="${eg?esc(eg.title):''}" placeholder="${{academy:'예: 피아노 학원',once:'예: 치과 가기',habit:'예: 줄넘기 100개',dont:'예: 손톱 물어뜯지 않기',goal:'예: 수학 문제집 5-2'}[t]}">
   ${t==='academy'?'<div class="row"><div><label>시작</label><input type="time" name="start" required></div><div><label>끝</label><input type="time" name="end"></div></div>':''}
   ${t==='habit'?'<label>알림 시각 (비워도 돼요)</label><input type="time" name="start">':''}
   ${t==='once'?`<div class="row"><div><label>날짜</label><input type="date" name="date" value="${day}" required></div><div><label>시각 (선택)</label><input type="time" name="start"></div></div>`:''}
-  ${t==='goal'?`<div class="row"><div><label>${+(tab==='cal'?month:now().slice(0,7)).slice(5)}월 분량</label><input type="number" inputmode="numeric" name="total" min="1" max="9999" required placeholder="80"></div><div><label>단위</label><select name="unit"><option>쪽</option><option>권</option><option>개</option><option>장</option><option>분</option></select></div></div>`:''}
-  ${t==='once'?'':`<label>요일</label><div class="days multi">${dayBtns(t==='academy'?[1,3,5]:t==='goal'?[1,2,3,4,5]:[0,1,2,3,4,5,6])}</div>`}
-  <button class="wide">넣기</button></form></div></div>`;
+  ${t==='goal'?goalFields():''}
+  ${t==='once'?'':`<label>요일</label><div class="days multi">${dayBtns(eg?eg.days:t==='academy'?[1,3,5]:t==='goal'?[1,2,3,4,5]:[0,1,2,3,4,5,6])}</div>`}
+  <button class="wide">${eg?'저장':'넣기'}</button></form></div></div>`;
 }
 
 function ics(){
@@ -221,11 +273,20 @@ function render(){
   nav.innerHTML=[['today','오늘'],['cal','달력'],['board','스티커'],['set','설정']].map(([v,t])=>`<button class="${v===tab?'sel':''}" data-tab="${v}">${t}</button>`).join('');
   fab.innerHTML=showNav&&tab!=='set'&&tab!=='board'?'<button class="add" data-a="open">+ 추가</button>':'';
   modal.innerHTML=sheet?sheetHtml():'';
+  document.querySelectorAll('.trk').forEach(el=>{const h=el.querySelector('th.now');if(h)el.scrollLeft=h.offsetLeft+h.offsetWidth-el.clientWidth+60});
   popped='';
 }
 document.addEventListener('click',e=>{
-  const b=e.target.closest('button');if(!b){if(e.target.classList.contains('sheet')){sheet=null;render()}return}
+  const b=e.target.closest('button');if(!b){if(e.target.classList.contains('sheet')){sheet=null;editId=null;render()}return}
   const{a,id,tab:t,d,chip,time,kid:kd}=b.dataset,k=kid();
+  if(b.dataset.skip){b.remove();return}
+  if(a==='addskip'){
+    const s=document.getElementById('sk1').value,en=document.getElementById('sk2').value||s;
+    if(!s)return alert('건너뛸 날짜를 골라 주세요.');
+    if(en<s)return alert('끝 날짜가 첫 날보다 빨라요.');
+    const box=document.getElementById('skips');
+    for(let x=s,i=0;x<=en&&i<120;i++,x=nextDay(x))if(!box.querySelector(`[data-skip="${x}"]`))box.insertAdjacentHTML('beforeend',skipChip(x));
+    document.getElementById('sk1').value=document.getElementById('sk2').value='';return}
   if(b.classList.contains('pick')){b.classList.toggle('ghost');return}
   if(t){tab=t;render();scrollTo(0,0);return}
   if(kd){S.cur=kd;save();render();return}
@@ -235,13 +296,17 @@ document.addEventListener('click',e=>{
   if(a==='prev'||a==='next'){const x=dt(day);x.setDate(x.getDate()+(a==='prev'?-1:1));day=iso(x)}
   if(a==='now')day=now();
   if(a==='check'){const key=day+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=id}refreshFull(day)}
-  if(a==='log'){const g=k.goals.find(g=>g.id===id),v=Math.floor(+document.getElementById('n-'+id).value);if(!(v>0))return alert('한 양을 숫자로 넣어 주세요.');g.log[day]=v;popped=id;refreshFull(day)}
+  if(a==='log'){const g=k.goals.find(g=>g.id===id),end=Math.floor(+document.getElementById('n-'+id).value),p=g.from+sum(g);if(!(end>=p&&end<=g.to))return alert(`${p}에서 ${g.to} 사이 숫자를 넣어 주세요.`);g.log[day]=end-p+1;popped=id;refreshFull(day)}
+  if(a==='tcheck'){const d=b.dataset.date,key=d+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=d+id}refreshFull(d);save();const x=b.closest('.trk').scrollLeft,y=scrollY;render();const t2=document.querySelector('.trk');if(t2)t2.scrollLeft=x;scrollTo(0,y);return}
+  if(a==='skip'){k.goals.find(g=>g.id===id).skips.push(day);refreshFull(day)}
+  if(a==='unskip'){const g=k.goals.find(g=>g.id===id);g.skips=g.skips.filter(x=>x!==day);refreshFull(day)}
+  if(a==='editg'){editId=id;sheet='goal'}
   if(a==='unlog'){delete k.goals.find(g=>g.id===id).log[day];refreshFull(day)}
   if(a==='mood')(k.memo[day]||={}).mood=+id;
-  if(a==='open')sheet=tab==='cal'?'goal':'academy';
-  if(a==='addgoal')sheet='goal';
+  if(a==='open'){editId=null;sheet=tab==='cal'?'goal':'academy'}
+  if(a==='addgoal'){editId=null;sheet='goal'}
   if(a==='type')sheet=id;
-  if(a==='close')sheet=null;
+  if(a==='close'){sheet=null;editId=null}
   if(a==='go'){day=id;tab='today';scrollTo(0,0)}
   if(a==='size')k.board.size=+id;
   if(a==='mode'&&k.mode!==id){const h=have();k.mode=id;k.board.used=earned()-h}
@@ -249,7 +314,6 @@ document.addEventListener('click',e=>{
   if(a==='pm'||a==='nm'){const x=dt(month);x.setMonth(x.getMonth()+(a==='pm'?-1:1));month=iso(x).slice(0,7)}
   if(a==='deli'&&confirm('지울까요? 모은 스티커는 남아요.'))k.items=k.items.filter(x=>x.id!==id);
   if(a==='delg'&&confirm('이 목표를 지울까요? 모은 스티커는 남아요.')){const g=k.goals.find(g=>g.id===id);for(const x in g.log)k.checks[x+'|'+id]=1;k.goals=k.goals.filter(x=>x!==g)}
-  if(a==='copy')goalsOf(prevMonth(month)).forEach(g=>k.goals.push({...g,id:uid(),month,log:{}}));
   if(a==='addkid'){const n=newKid('둘째');S.kids.push(n);S.cur=n.id}
   if(a==='delkid'&&confirm(k.name+'의 기록을 모두 지울까요?')){S.kids=S.kids.filter(x=>x!==k);S.cur=S.kids[0].id}
   if(a==='ics')return ics();
@@ -277,11 +341,21 @@ document.addEventListener('submit',e=>{
     k.name=v.name.trim()||'우리 아이';
     f.querySelectorAll('.pick:not(.ghost)').forEach(b=>k.items.push({id:uid(),type:b.dataset.t,title:b.dataset.n,start:b.dataset.h||'',days:[0,1,2,3,4,5,6],since:now()}));
     first=false;
-  }else if(f.id==='fq'){k.items.push({id:uid(),type:'once',title:v.title,date:day,start:''});delete k.full[day]}
+  }else if(f.id==='fq'){
+    if(e.submitter&&e.submitter.value==='habit')k.items.push({id:uid(),type:'habit',title:v.title,start:'',days:[0,1,2,3,4,5,6],since:day<now()?day:now()});
+    else k.items.push({id:uid(),type:'once',title:v.title,date:day,start:''});
+    refreshFull(day)}
   else{
     const days=[...f.querySelectorAll('.multi button:not(.ghost)')].map(b=>+b.dataset.d);
     if(sheet!=='once'&&!days.length)return alert('요일을 하나 이상 골라 주세요.');
-    if(sheet==='goal')k.goals.push({id:uid(),title:v.title,total:+v.total,unit:v.unit,days,month:tab==='cal'?month:now().slice(0,7),log:{}});
+    if(sheet==='goal'){
+      const n={title:v.title,unit:v.unit,from:+v.from,to:+v.to,start:v.start,end:v.end,days,skips:[...f.querySelectorAll('[data-skip]')].map(b=>b.dataset.skip)};
+      if(n.to<n.from)return alert('끝 쪽이 시작 쪽보다 작아요.');
+      if(n.end<n.start)return alert('종료일이 시작일보다 빨라요.');
+      let ok=false;for(let d=n.start,i=0;d<=n.end&&i<800;i++,d=nextDay(d))if(isStudy(n,d)){ok=true;break}
+      if(!ok)return alert('고른 기간에 공부하는 날이 없어요. 요일이나 날짜를 확인해 주세요.');
+      const old=k.goals.find(x=>x.id===editId);if(old)Object.assign(old,n);else k.goals.push({id:uid(),log:{},...n});
+      editId=null;tab='cal';month=(n.start>now()?n.start:now()).slice(0,7)}
     else if(sheet==='once'){k.items.push({id:uid(),type:'once',title:v.title,date:v.date,start:v.start});day=v.date;tab='today'}
     else k.items.push({id:uid(),type:sheet,title:v.title,start:v.start||'',end:v.end||'',days,since:now()});
     refreshFull(day);sheet=null;
