@@ -44,7 +44,7 @@ h2{font-size:17px;color:var(--teal);margin-bottom:6px}
 .days,.chips{display:flex;gap:6px;margin-top:8px}.days button{flex:1;padding:10px 0}
 .chips{flex-wrap:wrap}.chips button{font-size:14px;padding:9px 13px;border-radius:22px}
 .goal{margin-top:13px}.goal .row b{flex:1}.goal .row span{flex:none;color:var(--teal);font-weight:700}
-.goal .bar{margin:5px 0 4px}
+.goal .bar{margin:5px 0 4px}.gtap{display:block;width:100%;background:none;color:inherit;padding:0;text-align:left;border-radius:0}.gtap .more{display:block;text-align:right;font-size:13px;color:var(--teal)}.note{font-size:14px;background:var(--cream);border-radius:11px;padding:7px 11px;margin-top:6px;word-break:keep-all}
 .board{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
 .board .slot{width:100%;height:auto;aspect-ratio:1;font-size:12px;color:#b3a795}
 .board .ten{border-color:var(--teal);color:var(--teal)}
@@ -110,7 +110,7 @@ if(!S){const k=newKid('우리 아이');S={kids:[k],cur:k.id}}
 let tab='today',day=now(),month=now().slice(0,7),popped='',sheet=null,installEvt=null;
 /* 예전 방식(월 분량) 목표를 쪽수·기간 방식으로 옮김 */
 S.kids.forEach(k=>k.goals.forEach(g=>{if(g.month){Object.assign(g,{from:1,to:g.total,start:g.month+'-01',end:g.month+'-'+pad(monthDays(g.month)),skips:[]});delete g.month;delete g.total}}));
-let editId=null;
+let editId=null,viewId=null;
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('저장 공간이 없어요.')}};
 const kid=()=>S.kids.find(k=>k.id===S.cur)||S.kids[0];
 function monthDays(m){return new Date(+m.slice(0,4),+m.slice(5),0).getDate()}
@@ -295,9 +295,22 @@ function goalToday(g){
   if(day>now())return `<p class="sub">이날 분량: <b>${range(r[0],r[1],g.unit)}</b></p>`;
   return `<p style="margin-top:6px">오늘 분량 <b>${range(r[0],r[1],g.unit)}</b></p><div class="row" style="margin-top:6px"><span class="fix sub">어디까지?</span><input class="fix" style="width:84px" type="number" inputmode="numeric" value="${r[1]}" id="n-${g.id}" aria-label="어디까지 했는지"><button data-a="log" data-id="${g.id}">했어요</button></div><button class="x" data-a="skip" data-id="${g.id}">오늘은 쉬기 (남은 날에 다시 나누기)</button>`;
 }
-function goalCard(g){
+/* 목표를 누르면 뜨는 작은 창: 오늘 한 만큼, 배운 것 한 줄, 분량 보기, 수정 */
+const goalTap=g=>`<button class="gtap" data-a="goalopen" data-id="${g.id}">${goalBar(g)}<span class="more">눌러서 기록·수정 ›</span></button>`;
+const noteLine=g=>g.notes?.[day]?`<p class="note">“${esc(g.notes[day])}”</p>`:'';
+function goalView(){
+  const g=kid().goals.find(x=>x.id===viewId);if(!g)return '';
+  const past=Object.keys(g.notes||{}).filter(d=>d!==day&&g.notes[d]).sort().reverse();
   const p=plan(g),keys=Object.keys(p);
-  return `<div class="goal">${goalBar(g)}<details><summary>날짜별 분량 보기 (${keys.length}일)</summary>${keys.map(d=>`<div class="plan"><span>${md(d)}</span><b>${range(p[d][0],p[d][1],g.unit)}</b></div>`).join('')}${g.skips.length?`<p class="sub">건너뛰는 날: ${[...g.skips].sort().map(md).join(', ')}</p>`:''}</details><button class="x" data-a="editg" data-id="${g.id}">수정·쉬는 날</button><button class="x" data-a="delg" data-id="${g.id}">삭제</button></div>`;
+  return `<div class="sheet"><div><div class="row"><h2>${md(day)}${day===now()?' · 오늘':''}</h2><button class="x" data-a="close">닫기</button></div>
+  <div class="goal">${goalBar(g)}${goalToday(g)||'<p class="sub">이날은 분량이 없는 날이에요.</p>'}</div>
+  <label>배운 것이나 느낀 것 한 줄</label><input data-note="${g.id}" maxlength="100" value="${esc(g.notes?.[day])}" placeholder="예: 분수 나눗셈은 뒤집어서 곱한다" enterkeyhint="done">
+  ${past.length?`<details><summary>지난 한 줄 보기 (${past.length})</summary>${past.map(d=>`<div class="plan"><span>${md(d)}</span><b>${esc(g.notes[d])}</b></div>`).join('')}</details>`:''}
+  <details><summary>날짜별 분량 보기 (${keys.length}일)</summary>${keys.map(d=>`<div class="plan"><span>${md(d)}</span><b>${range(p[d][0],p[d][1],g.unit)}</b></div>`).join('')}${g.skips.length?`<p class="sub">건너뛰는 날: ${[...g.skips].sort().map(md).join(', ')}</p>`:''}</details>
+  <div class="row" style="margin-top:12px"><button class="ghost" data-a="editg" data-id="${g.id}">목표 수정·쉬는 날</button><button class="ghost" data-a="delg" data-id="${g.id}">삭제</button></div><button class="wide" data-a="close">저장하고 닫기</button></div></div>`;
+}
+function goalCard(g){
+  return `<div class="goal">${goalTap(g)}</div>`;
 }
 /* 루틴 트래커: 가로는 날짜, 세로는 반복하는 것 */
 const routines=()=>kid().items.filter(x=>x.type==='habit'||x.type==='dont').sort((a,b)=>(a.start||'99').localeCompare(b.start||'99'));
@@ -335,7 +348,7 @@ today(){
   +planCard()
   +group('일정',x=>x.type==='academy')
   +`<div class="card"><h2>루틴 트래커</h2>${tracker(weekOf(day))}</div>`
-  +(goals.length?`<div class="card"><h2>문제집·책 목표</h2>${goals.map(g=>`<div class="goal">${goalBar(g)}${goalToday(g)}</div>`).join('')}</div>`:'')
+  +(goals.length?`<div class="card"><h2>문제집·책 목표</h2>${goals.map(g=>`<div class="goal">${goalTap(g)}${goalToday(g)}${noteLine(g)}</div>`).join('')}</div>`:'')
   +`<div class="card"><h2>오늘 마무리</h2><div class="row">${['좋았어','보통','힘들었어'].map((t,i)=>`<button class="${m.mood===i?'':'ghost'}" data-a="mood" data-id="${i}">${t}</button>`).join('')}</div><h2 style="margin-top:12px">세줄일기</h2>${[['reflect','오늘의 반성','예: 영상을 약속보다 오래 봤어'],['praise','오늘의 칭찬','예: 혼자서 끝까지 풀었어'],['tomorrow','내일은 이렇게','예: 숙제 먼저 하고 놀 거야']].map(([f,t,p])=>`<label>${t}</label><input data-m="${f}" value="${esc(m[f])}" maxlength="80" placeholder="${p}">`).join('')}</div>`;
 },
 cal(){
@@ -423,6 +436,7 @@ function fromLink(){
   if(rows){incoming=rows;sheet='import'}else setTimeout(()=>alert('숙제 링크를 읽지 못했어요.'),50);
 }
 function sheetHtml(){
+  if(sheet==='gv')return goalView();
   if(sheet==='import')return importSheet();
   if(sheet==='plan'||sheet==='special')return planSheet();
   const t=sheet,name={academy:'학원·일정 이름',once:'할 일이나 약속',habit:'매일 반복할 일',dont:'하지 않기로 한 것',goal:'문제집이나 읽을 책'}[t];
@@ -483,12 +497,13 @@ document.addEventListener('click',e=>{
   if(a==='prev'||a==='next'){const x=dt(day);x.setDate(x.getDate()+(a==='prev'?-1:1));day=iso(x)}
   if(a==='now')day=now();
   if(a==='check'){const key=day+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=id}refreshFull(day)}
-  if(a==='log'){const g=k.goals.find(g=>g.id===id),end=Math.floor(+document.getElementById('n-'+id).value),p=g.from+sum(g);if(!(end>=p&&end<=g.to))return alert(`${p}에서 ${g.to} 사이 숫자를 넣어 주세요.`);g.log[day]=end-p+1;popped=id;refreshFull(day)}
+  if(a==='log'){const g=k.goals.find(g=>g.id===id),end=Math.floor(+b.parentElement.querySelector('input').value),p=g.from+sum(g);if(!(end>=p&&end<=g.to))return alert(`${p}에서 ${g.to} 사이 숫자를 넣어 주세요.`);g.log[day]=end-p+1;popped=id;refreshFull(day)}
   if(a==='dcheck'){const d=b.dataset.date,key=d+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=id}refreshFull(d)}
   if(a==='tcheck'){const d=b.dataset.date,key=d+'|'+id;if(k.checks[key])delete k.checks[key];else{k.checks[key]=1;popped=d+id}refreshFull(d);save();const x=b.closest('.trk').scrollLeft,y=scrollY;render();const t2=document.querySelector('.trk');if(t2)t2.scrollLeft=x;scrollTo(0,y);return}
   if(a==='skip'){k.goals.find(g=>g.id===id).skips.push(day);refreshFull(day)}
   if(a==='unskip'){const g=k.goals.find(g=>g.id===id);g.skips=g.skips.filter(x=>x!==day);refreshFull(day)}
   if(a==='editg'){editId=id;sheet='goal'}
+  if(a==='goalopen'){viewId=id;sheet='gv'}
   if(a==='view'){S.view=id;picked=null}
   if(a==='untime')return untime(picked);
   if(a==='hw'){incoming=null;sheet='import'}
@@ -514,7 +529,7 @@ document.addEventListener('click',e=>{
   if(a==='newboard'){k.board.done.unshift({date:now(),size:k.board.size,reward:k.board.reward});k.board.used+=k.board.size;k.board.reward=''}
   if(a==='pm'||a==='nm'){const x=dt(month);x.setMonth(x.getMonth()+(a==='pm'?-1:1));month=iso(x).slice(0,7)}
   if(a==='deli'&&confirm('지울까요? 모은 스티커는 남아요.'))k.items=k.items.filter(x=>x.id!==id);
-  if(a==='delg'&&confirm('이 목표를 지울까요? 모은 스티커는 남아요.')){const g=k.goals.find(g=>g.id===id);for(const x in g.log)k.checks[x+'|'+id]=1;k.goals=k.goals.filter(x=>x!==g)}
+  if(a==='delg'&&confirm('이 목표를 지울까요? 모은 스티커는 남아요.')){const g=k.goals.find(g=>g.id===id);for(const x in g.log)k.checks[x+'|'+id]=1;k.goals=k.goals.filter(x=>x!==g);if(sheet==='gv')sheet=null}
   if(a==='addkid'){const n=newKid('둘째');S.kids.push(n);S.cur=n.id}
   if(a==='delkid'&&confirm(k.name+'의 기록을 모두 지울까요?')){S.kids=S.kids.filter(x=>x!==k);S.cur=S.kids[0].id}
   if(a==='ics')return ics();
@@ -532,7 +547,8 @@ document.addEventListener('change',e=>{
   save();render();
 });
 document.addEventListener('input',e=>{
-  const{m,v,r,f}=e.target.dataset,k=kid();
+  const{m,v,r,f,note}=e.target.dataset,k=kid();
+  if(note){const g=k.goals.find(x=>x.id===note);(g.notes||={})[day]=e.target.value;save();return}
   if(r!==undefined){editRows[r][f]=e.target.value;return}
   if(m)(k.memo[day]||={})[m]=e.target.value;else if(v)(k.review[month]||={})[v]=e.target.value;else return;
   save();
@@ -567,8 +583,9 @@ document.addEventListener('submit',e=>{
       if(n.end<n.start)return alert('종료일이 시작일보다 빨라요.');
       let ok=false;for(let d=n.start,i=0;d<=n.end&&i<800;i++,d=nextDay(d))if(isStudy(n,d)){ok=true;break}
       if(!ok)return alert('고른 기간에 공부하는 날이 없어요. 요일이나 날짜를 확인해 주세요.');
-      const old=k.goals.find(x=>x.id===editId);if(old)Object.assign(old,n);else k.goals.push({id:uid(),log:{},...n});
-      editId=null;tab='cal';month=(n.start>now()?n.start:now()).slice(0,7)}
+      const old=k.goals.find(x=>x.id===editId);editId=null;
+      if(old){Object.assign(old,n);refreshFull(day);viewId=old.id;sheet='gv';save();render();return}
+      k.goals.push({id:uid(),log:{},...n});tab='cal';month=(n.start>now()?n.start:now()).slice(0,7)}
     else if(sheet==='once'){k.items.push({id:uid(),type:'once',title:v.title,date:v.date,start:v.start});day=v.date;tab='today'}
     else k.items.push({id:uid(),type:sheet,title:v.title,start:v.start||'',end:v.end||'',days,since:now()});
     refreshFull(day);sheet=null;
