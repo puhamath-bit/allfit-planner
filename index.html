@@ -44,7 +44,7 @@ h2{font-size:17px;color:var(--teal);margin-bottom:6px}
 .days,.chips{display:flex;gap:6px;margin-top:8px}.days button{flex:1;padding:10px 0}
 .chips{flex-wrap:wrap}.chips button{font-size:14px;padding:9px 13px;border-radius:22px}
 .goal{margin-top:13px}.goal .row b{flex:1}.goal .row span{flex:none;color:var(--teal);font-weight:700}
-.goal .bar{margin:5px 0 4px}.gtap{display:block;width:100%;background:none;color:inherit;padding:0;text-align:left;border-radius:0}.gtap .more{display:block;text-align:right;font-size:13px;color:var(--teal)}.note{font-size:14px;background:var(--cream);border-radius:11px;padding:7px 11px;margin-top:6px;word-break:keep-all}
+.goal .bar{margin:5px 0 4px}.gt{width:100%;border-collapse:collapse;font-size:14px;margin-top:6px}.gt th{font-size:12px;color:var(--mute);font-weight:500;background:var(--cream)}.gt th,.gt td{border:1px solid var(--line);padding:7px 6px;text-align:center}.gt tr.now td{background:#fbf3e6;font-weight:700}.gt .ok{color:var(--teal)}.gt .memo td{text-align:left;font-size:13px;color:var(--mute);word-break:keep-all}.gtap{display:block;width:100%;background:none;color:inherit;padding:0;text-align:left;border-radius:0}.gtap .more{display:block;text-align:right;font-size:13px;color:var(--teal)}.note{font-size:14px;background:var(--cream);border-radius:11px;padding:7px 11px;margin-top:6px;word-break:keep-all}
 .board{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
 .board .slot{width:100%;height:auto;aspect-ratio:1;font-size:12px;color:#b3a795}
 .board .ten{border-color:var(--teal);color:var(--teal)}
@@ -298,16 +298,26 @@ function goalToday(g){
 /* 목표를 누르면 뜨는 작은 창: 오늘 한 만큼, 배운 것 한 줄, 분량 보기, 수정 */
 const goalTap=g=>`<button class="gtap" data-a="goalopen" data-id="${g.id}">${goalBar(g)}<span class="more">눌러서 기록·수정 ›</span></button>`;
 const noteLine=g=>g.notes?.[day]?`<p class="note">“${esc(g.notes[day])}”</p>`:'';
+/* 날짜별 분량 표: 한 날(한 만큼), 앞으로의 분량, 쉬는 날, 그날 적은 한 줄 */
+function goalTable(g){
+  const p=plan(g),notes=g.notes||{};
+  const dates=[...new Set([...Object.keys(g.log),...Object.keys(p),...g.skips,...Object.keys(notes).filter(d=>notes[d]&&d!==day)])].sort();
+  const rows=dates.map(d=>{
+    const v=g.log[d],from=g.from+doneBefore(g,d);
+    const amount=v?range(from,from+v-1,g.unit):p[d]?range(p[d][0],p[d][1],g.unit):'-';
+    const state=v?'<b class="ok">✓ 했어요</b>':g.skips.includes(d)?'쉬는 날':'';
+    return `<tr class="${d===day?'now':''}"><td>${+d.slice(5,7)}/${+d.slice(8)} (${W[dt(d).getDay()]})</td><td>${amount}</td><td>${state}</td></tr>`+(notes[d]&&d!==day?`<tr class="memo"><td colspan="3">“${esc(notes[d])}”</td></tr>`:'');
+  }).join('');
+  return `<h2 style="margin-top:14px">날짜별 분량</h2><table class="gt"><tr><th>날짜</th><th>분량</th><th>했는지</th></tr>${rows}</table>`;
+}
 function goalView(){
   const g=kid().goals.find(x=>x.id===viewId);if(!g)return '';
-  const past=Object.keys(g.notes||{}).filter(d=>d!==day&&g.notes[d]).sort().reverse();
-  const p=plan(g),keys=Object.keys(p);
   return `<div class="sheet"><div><div class="row"><h2>${md(day)}${day===now()?' · 오늘':''}</h2><button class="x" data-a="close">닫기</button></div>
   <div class="goal">${goalBar(g)}${goalToday(g)||'<p class="sub">이날은 분량이 없는 날이에요.</p>'}</div>
   <label>배운 것이나 느낀 것 한 줄</label><input data-note="${g.id}" maxlength="100" value="${esc(g.notes?.[day])}" placeholder="예: 분수 나눗셈은 뒤집어서 곱한다" enterkeyhint="done">
-  ${past.length?`<details><summary>지난 한 줄 보기 (${past.length})</summary>${past.map(d=>`<div class="plan"><span>${md(d)}</span><b>${esc(g.notes[d])}</b></div>`).join('')}</details>`:''}
-  <details><summary>날짜별 분량 보기 (${keys.length}일)</summary>${keys.map(d=>`<div class="plan"><span>${md(d)}</span><b>${range(p[d][0],p[d][1],g.unit)}</b></div>`).join('')}${g.skips.length?`<p class="sub">건너뛰는 날: ${[...g.skips].sort().map(md).join(', ')}</p>`:''}</details>
-  <div class="row" style="margin-top:12px"><button class="ghost" data-a="editg" data-id="${g.id}">목표 수정·쉬는 날</button><button class="ghost" data-a="delg" data-id="${g.id}">삭제</button></div><button class="wide" data-a="close">저장하고 닫기</button></div></div>`;
+  <button class="wide" data-a="close">저장하고 닫기</button>
+  ${goalTable(g)}
+  <div class="row" style="margin-top:12px"><button class="ghost" data-a="editg" data-id="${g.id}">목표 수정·쉬는 날</button><button class="ghost" data-a="delg" data-id="${g.id}">삭제</button></div></div></div>`;
 }
 function goalCard(g){
   return `<div class="goal">${goalTap(g)}</div>`;
