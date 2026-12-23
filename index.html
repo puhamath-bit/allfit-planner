@@ -186,7 +186,7 @@ today(){
   +`<div class="card"><h2>${day===now()?'오늘':'이날'}의 할 일</h2>${list.filter(x=>x.type==='once'&&!x.start).map(itemRow).join('')}<form id="fq" style="margin-top:8px"><input name="title" required maxlength="30" placeholder="예: 준비물 챙기기"><div class="row" style="margin-top:7px"><button value="once">${day===now()?'오늘':'이날'}만 넣기</button><button class="ghost" value="habit">매일 반복으로</button></div></form></div>`
   +`<div class="card"><h2>루틴 트래커</h2>${tracker(weekOf(day))}</div>`
   +(goals.length?`<div class="card"><h2>문제집·책 목표</h2>${goals.map(g=>`<div class="goal">${goalBar(g)}${goalToday(g)}</div>`).join('')}</div>`:'')
-  +`<div class="card"><h2>오늘 마무리</h2><div class="row">${['좋았어','보통','힘들었어'].map((t,i)=>`<button class="${m.mood===i?'':'ghost'}" data-a="mood" data-id="${i}">${t}</button>`).join('')}</div><label>오늘 나를 칭찬해요</label><input data-m="praise" value="${esc(m.praise)}" maxlength="60" placeholder="예: 혼자서 끝까지 풀었어"></div>`;
+  +`<div class="card"><h2>오늘 마무리</h2><div class="row">${['좋았어','보통','힘들었어'].map((t,i)=>`<button class="${m.mood===i?'':'ghost'}" data-a="mood" data-id="${i}">${t}</button>`).join('')}</div><h2 style="margin-top:12px">세줄일기</h2>${[['reflect','오늘의 반성','예: 영상을 약속보다 오래 봤어'],['praise','오늘의 칭찬','예: 혼자서 끝까지 풀었어'],['tomorrow','내일은 이렇게','예: 숙제 먼저 하고 놀 거야']].map(([f,t,p])=>`<label>${t}</label><input data-m="${f}" value="${esc(m[f])}" maxlength="80" placeholder="${p}">`).join('')}</div>`;
 },
 cal(){
   const f=dt(month+'-01'),len=monthDays(month),k=kid(),m=+month.slice(5);
