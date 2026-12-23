@@ -74,7 +74,7 @@ details{margin-top:6px}summary{cursor:pointer;color:var(--teal);font-size:14px;p
 .blk{position:absolute;border-radius:11px;padding:2px 9px;overflow:hidden;font-size:14px;line-height:1.3;border:1px solid #fff}.blk b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.blk small{display:block;white-space:nowrap;overflow:hidden;font-size:11px;color:#4c4a45}.blk.cur{box-shadow:inset 0 0 0 2px var(--teal)}
 .nowline{position:absolute;left:36px;right:0;border-top:2px solid #e0533d;z-index:2;pointer-events:none}.nowline::before{content:'';position:absolute;left:-5px;top:-5px;width:8px;height:8px;border-radius:50%;background:#e0533d}
 .tray{position:sticky;top:0;z-index:3;background:#fff;padding:7px 0;border-bottom:1px solid var(--line);max-height:132px;overflow-y:auto}.tray .chips{margin-top:5px}
-.todo{touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}.chip{background:var(--cream);color:var(--teal);border:2px dashed var(--camel);border-radius:20px;padding:7px 12px;font-size:14px}
+.todo{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}.lift{box-shadow:0 8px 20px #0006;transform:scale(1.05);z-index:4}.chip{background:var(--cream);color:var(--teal);border:2px dashed var(--camel);border-radius:20px;padding:7px 12px;font-size:14px}
 .chip.sel,.blk.sel{background:var(--teal)!important;color:var(--cream);border-style:solid}.blk.sel small{color:var(--cream)}.blk.todo{border:2px solid var(--teal)}.blk.done{opacity:.45}
 .ghosting{position:fixed;z-index:9;pointer-events:none;transform:translate(-50%,-120%);background:var(--teal);color:var(--cream);border-radius:20px;padding:8px 14px;font-size:14px;box-shadow:0 6px 16px #0004;white-space:nowrap}
 .wk{display:flex;margin:8px -6px 4px}.axis{flex:none;width:38px;position:relative;margin-top:44px}.axis span{position:absolute;left:4px;transform:translateY(-8px);font-size:11px;color:var(--mute)}
@@ -136,7 +136,7 @@ let picked=null,drag=null,wkPos={};
 const unplaced=d=>itemsOn(d).filter(x=>x.type==='once'&&!(x.start&&x.date===d)&&!doneOn(x,d));
 function tray(){
   const week=S.view==='week',l=week?weekOf(day).flatMap(d=>unplaced(d).filter(x=>x.date===d)):unplaced(day),p=kid().items.find(x=>x.id===picked),placed=p&&p.start&&(week?p.type==='once':p.date===day);
-  return `<div class="tray"><p class="sub">${p?'넣고 싶은 시간을 누르세요':l.length?(week?'할 일을 끌어서 원하는 요일, 시간에 놓으세요':'할 일을 끌어서 빈 시간에 놓으세요'):'아래 "할 일"에 적으면 여기에서 시간에 넣을 수 있어요'}</p><div class="chips">${l.map(x=>`<div class="chip todo ${picked===x.id?'sel':''}" role="button" tabindex="0" data-drag="${x.id}" data-title="${esc(x.title)}">${week?W[dt(x.date).getDay()]+' · ':''}${esc(x.title)}</div>`).join('')}${placed?'<button class="x" data-a="untime">시간에서 빼기</button>':''}</div></div>`;
+  return `<div class="tray"><p class="sub">${p?'넣고 싶은 시간을 누르세요':l.length?(week?'할 일을 길게 눌러 원하는 요일, 시간으로 끌어 놓으세요':'할 일을 길게 눌러 빈 시간으로 끌어 놓으세요'):'아래 "할 일"에 적으면 여기에서 시간에 넣을 수 있어요'}</p><div class="chips">${l.map(x=>`<div class="chip todo ${picked===x.id?'sel':''}" role="button" tabindex="0" data-drag="${x.id}" data-title="${esc(x.title)}">${week?W[dt(x.date).getDay()]+' · ':''}${esc(x.title)}</div>`).join('')}${placed?'<button class="x" data-a="untime">시간에서 빼기</button>':''}</div></div>`;
 }
 const SLOT='.tb,.colbody';
 const minuteAt=(y,tb)=>Math.max(0,Math.min(1410,Math.floor((+tb.dataset.from+(y-tb.getBoundingClientRect().top)/+tb.dataset.h*60)/30)*30));
@@ -151,23 +151,32 @@ function place(id,y,tb){
 function untime(id){const x=kid().items.find(i=>i.id===id);if(x){x.start='';x.end='';if(S.view!=='week')x.date=day}picked=null;save();render()}
 /* 손가락으로 끌기. 거의 안 움직이면 '선택'으로 여긴다 */
 document.addEventListener('scroll',e=>{const el=e.target;if(el.classList?.contains('wkscroll')&&!el.dataset.fresh)wkPos={week:el.dataset.week,left:el.scrollLeft}},true);
-document.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-drag]');if(!el||e.button>0)return;drag={id:el.dataset.drag,x:e.clientX,y:e.clientY,title:el.dataset.title||el.textContent,moved:false}});
+/* 손가락: 길게 눌러야 들린다(그냥 밀면 화면 스크롤). 마우스는 바로 끈다 */
+function lift(){
+  if(!drag||drag.ready)return;drag.ready=true;drag.el.classList.add('lift');navigator.vibrate?.(30);
+}
+document.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-drag]');if(!el||e.button>0)return;clearTimeout(drag?.hold);
+  drag={id:el.dataset.drag,x:e.clientX,y:e.clientY,title:el.dataset.title||el.textContent,el,chip:el.classList.contains('chip'),touch:e.pointerType!=='mouse',ready:e.pointerType==='mouse',moved:false};
+  if(drag.touch)drag.hold=setTimeout(lift,350)});
+document.addEventListener('touchmove',e=>{if(drag?.ready&&e.cancelable)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',e=>{if(e.target.closest('[data-drag]'))e.preventDefault()});
 document.addEventListener('pointermove',e=>{
   if(!drag)return;
+  if(!drag.ready){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>10){clearTimeout(drag.hold);drag=null}return}
   if(!drag.moved){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;drag.moved=true;drag.ghost=document.createElement('div');drag.ghost.className='ghosting';document.body.appendChild(drag.ghost);
     const wk=document.querySelector('.wkscroll');if(wk)wk.style.scrollSnapType='none';
-    drag.timer=setInterval(()=>{if(drag.cy<170)scrollBy(0,-14);else if(drag.cy>innerHeight-120)scrollBy(0,14);
-      if(wk){const r=wk.getBoundingClientRect();if(drag.cy>r.top&&drag.cx>r.right-34)wk.scrollLeft+=9;else if(drag.cy>r.top&&drag.cx<r.left+30)wk.scrollLeft-=9}},30)}
+    drag.timer=setInterval(()=>{if(drag.cy<110&&drag.cy<drag.y-30)scrollBy(0,-7);else if(drag.cy>innerHeight-110&&drag.cy>drag.y+30)scrollBy(0,7);
+      if(wk){const r=wk.getBoundingClientRect();if(drag.cy>r.top&&drag.cx>r.right-34)wk.scrollLeft+=6;else if(drag.cy>r.top&&drag.cx<r.left+30)wk.scrollLeft-=6}},30)}
   drag.cx=e.clientX;drag.cy=e.clientY;drag.ghost.style.left=e.clientX+'px';drag.ghost.style.top=e.clientY+'px';
   const tb=document.elementFromPoint(e.clientX,e.clientY)?.closest(SLOT);
   let label=drag.title;if(tb)label=(tb.dataset.date?W[dt(tb.dataset.date).getDay()]+' ':'')+hhmm(minuteAt(e.clientY,tb))+' '+drag.title;
   drag.ghost.textContent=label;
 });
 function endDrag(e,cancel){
-  if(!drag)return;const d=drag;drag=null;clearInterval(d.timer);d.ghost?.remove();
+  if(!drag)return;const d=drag;drag=null;clearTimeout(d.hold);clearInterval(d.timer);d.ghost?.remove();d.el.classList.remove('lift');
   document.querySelectorAll('.wkscroll').forEach(el=>el.style.scrollSnapType='');
   if(cancel)return;
-  if(!d.moved){picked=picked===d.id?null:d.id;render();return}
+  if(!d.moved){if(d.touch&&!d.ready&&!d.chip)return;picked=picked===d.id?null:d.id;render();return}
   const at=document.elementFromPoint(e.clientX,e.clientY),tb=at?.closest(SLOT);
   if(tb)place(d.id,e.clientY,tb);else if(at?.closest('.tray'))untime(d.id);
 }
